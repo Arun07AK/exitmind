@@ -17,6 +17,7 @@
     "typecheck:web": "tsc --noEmit -p web/tsconfig.json",
     "test:e2e": "playwright test",
     "test:unit": "vitest run",
+    "test:fast": "vitest run --exclude \"tests/acceptance/{architect,design,recommend}.test.ts\"",
     "dev": "node src/server/index.ts",
     "build": "npm run typecheck && vite build",
     "demo": "node src/cli/demo.ts",

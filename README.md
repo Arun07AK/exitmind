@@ -70,6 +70,7 @@ npm install
 npx playwright install chromium   # once, for the browser tests
 cp .env.example .env              # optional: paste API keys; without them every LLM path uses its fallback
 npm test                          # ALL tests: type-check, vitest (unit + acceptance), Playwright (browser + simulated phones)
+npm run test:fast                 # vitest without the three slow search suites (architect, design, recommend), for quick checks while editing
 npm run demo                      # THE demo: builds the web app, serves on 0.0.0.0:8080, prints LAN URLs and sign QR codes
 ```
 
