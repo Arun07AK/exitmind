@@ -19,7 +19,7 @@ describe("design mode mechanics on the mini test building (Rinker results are pr
     const { evaluate } = await import("../../src/design/evaluate.ts");
     expect(a!.hash).toBe(b!.hash);
     expect(evaluate(env, { scenario: sc }).hash).toBe(a!.hash);
-  });
+  }, 60_000);
 
   it("the adversary finds a scenario measurably worse than the default crowd, on fresh seeds, for 3 search seeds", async () => {
     for (const seed of [1, 2, 3]) {

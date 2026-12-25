@@ -38,35 +38,57 @@ export class MinHeap {
   }
 }
 
-const heap = new MinHeap();
-
 export interface FieldCosts {
   extraCost?: Float32Array | null;
   blocked?: Uint8Array | null;
   closedPortal?: Uint8Array | null;
 }
 
+interface Links { start: Int32Array; to: Int32Array; portal: Int32Array; step: Float64Array }
+const linkCache = new WeakMap<FloorModel, Links>();
+
+function linksOf(fm: FloorModel): Links {
+  let l = linkCache.get(fm);
+  if (l) return l;
+  const start = new Int32Array(fm.n + 1), to: number[] = [], portal: number[] = [], step: number[] = [];
+  for (let i = 0; i < fm.n; i++) {
+    for (let d = 0; d < 8; d++) if (fm.nbr[i * 8 + d]! >= 0) { to.push(fm.nbr[i * 8 + d]!); portal.push(fm.nbrPortal[i * 8 + d]!); step.push(STEP[d]! * CELL_M); }
+    start[i + 1] = to.length;
+  }
+  l = { start, to: Int32Array.from(to), portal: Int32Array.from(portal), step: Float64Array.from(step) };
+  linkCache.set(fm, l);
+  return l;
+}
+
+const PER_BUCKET = 1 / CELL_M;
+let heads = new Int32Array(1024).fill(-1), cells = new Int32Array(1 << 15), nexts = new Int32Array(1 << 15);
+const grown = (a: Int32Array<ArrayBuffer>, size: number, fill = 0): Int32Array<ArrayBuffer> => { const b = new Int32Array(Math.max(size, a.length * 2)).fill(fill); b.set(a); return b; };
+
 export function distanceField(fm: FloorModel, sources: ArrayLike<number>, out: Float32Array, costs: FieldCosts = {}): Float32Array {
   out.fill(Infinity);
-  heap.clear();
-  const { extraCost, blocked, closedPortal } = costs;
+  const { extraCost, blocked, closedPortal } = costs, { start, to, portal, step } = linksOf(fm);
+  let used = 0, last = 0;
+  if (sources.length > cells.length) { cells = grown(cells, sources.length); nexts = grown(nexts, sources.length); }
   for (let k = 0; k < sources.length; k++) {
-    const s = sources[k] as number;
+    const s = sources[k]!;
     if (blocked?.[s]) continue;
     out[s] = 0;
-    heap.push(0, s);
+    cells[used] = s; nexts[used] = heads[0]!; heads[0] = used++;
   }
-  while (heap.size) {
-    const d = heap.topKey();
-    const i = heap.pop();
-    if (d > (out[i] as number)) continue;
-    for (let dir = 0; dir < 8; dir++) {
-      const j = fm.nbr[i * 8 + dir] as number;
-      if (j < 0 || blocked?.[j]) continue;
-      const p = fm.nbrPortal[i * 8 + dir] as number;
-      if (p >= 0 && closedPortal?.[p]) continue;
-      const nd = Math.fround(d + (STEP[dir] as number) * CELL_M + (extraCost ? (extraCost[j] as number) : 0));
-      if (nd < (out[j] as number)) { out[j] = nd; heap.push(nd, j); }
+  for (let b = 0; b <= last; b++) for (let e = heads[b]!; e >= 0; e = heads[b]!) {
+    heads[b] = nexts[e]!;
+    const i = cells[e]!, d = out[i]!;
+    if (((d * PER_BUCKET) | 0) !== b) continue;
+    if (used + 8 > cells.length) { cells = grown(cells, 0); nexts = grown(nexts, 0); }
+    for (let k = start[i]!, end = start[i + 1]!; k < end; k++) {
+      const j = to[k]!;
+      const nd = Math.fround(d + step[k]! + (extraCost ? extraCost[j]! : 0));
+      if (nd >= out[j]! || blocked?.[j]) continue;
+      if (closedPortal && portal[k]! >= 0 && closedPortal[portal[k]!]) continue;
+      out[j] = nd;
+      const q = (nd * PER_BUCKET) | 0;
+      if (q > last) { last = q; if (q >= heads.length) heads = grown(heads, q + 1, -1); }
+      cells[used] = j; nexts[used] = heads[q]!; heads[q] = used++;
     }
   }
   return out;

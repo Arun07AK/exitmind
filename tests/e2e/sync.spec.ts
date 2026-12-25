@@ -61,6 +61,7 @@ test("switching between 3D and 2D keeps the playhead, tick and state hash", asyn
   const plan = page.getByTestId("plan2d-canvas");
   await expect(plan).toHaveAttribute("data-tick", /^[1-9]\d*$/, { timeout: 60_000 });
   await page.getByTestId("play").click();
+  await expect(page.getByTestId("clock")).not.toHaveText(/ \/ 10:00$/, { timeout: 60_000 });
   await page.waitForTimeout(300);
   const clock = await page.getByTestId("clock").textContent();
   const tick = await plan.getAttribute("data-tick");

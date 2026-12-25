@@ -59,7 +59,7 @@ export function createApp(opts: { port: number; demo?: boolean }) {
   const venueOf = (v: unknown): VenueId => (isVenue(v) ? v : "rinker-hall");
   const envFor = (v: VenueId): SimEnv => { let e = envs.get(v); if (!e) { e = loadEnv(loadVenue(v)); envs.set(v, e); } return e; };
   const gridFor = (v: VenueId) => { let g = grids.get(v); if (!g) { g = gridInfo({ m: envFor(v).model }); grids.set(v, g); } return g; };
-  const venueList = () => listVenues().map((v) => venueInfo(v, envFor(v).twin));
+  const venueList = () => listVenues().map((v) => venueInfo(v, envs.get(v)?.twin ?? loadVenue(v)));
   app.get("/api/twin", (req, res) => res.json(envFor(venueOf(req.query.venue)).twin));
   app.get("/api/grid", (req, res) => res.json(gridFor(venueOf(req.query.venue))));
   app.get("/api/venues", (_req, res) => res.json(venueList()));

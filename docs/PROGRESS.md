@@ -39,6 +39,45 @@ for f in data/fixtures/showcase_*.jsonl data/fixtures/table_hybrid_*.jsonl; do n
 
 If a persona replay reports MISMATCH after a simulator change, re-collect (needs the Anthropic key, roughly 1,000 short Haiku calls): `npm run personas:collect -- --runs 6 --personas 24 && npm run personas:collect -- --instructed && npm run personas:collect -- --table && npm run distill`.
 
+## Speed, memory and two bug fixes (2026-12-25): done
+
+Simulation output is unchanged: the state hashes of 34 fixture runs, the grids of 24 twins at 3 cell sizes, `recommend.json` and `bottlenecks.json` are the same as before.
+
+| Change | Before | After |
+|---|---|---|
+| 34 fixture runs, CPU (median of 3) | 55.3 s | 37.8 s |
+| all vitest files, wall time on a quiet 4-core machine | 188 s (2 runs) | 98 s (median of 3) |
+| safe-capacity search on the test hall, CPU (median of 3) | 60.0 s | 48.3 s |
+| server memory for one Saturnalia run | 89.9 MB | 51.5 MB |
+| browser memory after 4 Saturnalia runs | 155 MB | 43 MB |
+| first venue list request | 744 ms | 16 ms |
+
+**Fixed**
+
+- Replaying a crowd run from its log gave different people, because the log sorts object keys and roles were drawn in key order. `crowd_saturnalia_haiku.jsonl` replayed as MISMATCH and now replays as IDENTICAL.
+- The architect page went blank for a venue as large as the Fete Area once a report existed for it.
+- `sync.spec.ts` sometimes read the clock before the run had finished (6 failures in 24); 48 of 48 pass now.
+
+**New command:** `npm run test:fast` runs every vitest file except the three slow search suites (102 of 114 tests, 14 s). `npm test` still runs everything.
+
+**Evidence**
+
+```
+npx vitest run            Test Files  21 passed (21) · Tests  114 passed (114)
+npx playwright test       8 passed (2.2m)
+npm run typecheck, typecheck:web, build:web    clean
+node src/cli/replay.ts    16 of 16 recordings: IDENTICAL final state
+```
+
+Playwright ran with a local config that points at an already installed Chromium.
+
+**Deviations and gaps**
+
+- The live tests and four other simulation tests had the default 5 s limit and now have 60 s. On an overloaded machine (load above 15 on 4 cores) the search tests can still run past their own 180 s to 400 s limits.
+- `architect.json` was not reproduced in full: its AI-written concepts need an API key.
+- `rating.json` differs from a fresh run in one label: `rate-threat-mall-0` is committed as "344 not out" and a fresh run on Linux gives 350. The code before this work also gives 350, so the file was left alone. All 160 rating scenarios give the same hashes before and after.
+- Real GPUs and real phones were not tested.
+
 ## Plan upload and architectural optimisation engine (2026-11-21): done
 
 Arun's decisions: PDF and image plans, traced by Opus 5.5 with a full editor; plan upload first, then the optimisation engine; build all phases straight through, commit at each phase.

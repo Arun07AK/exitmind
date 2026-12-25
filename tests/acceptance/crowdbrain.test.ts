@@ -3,6 +3,7 @@ import { EventLog } from "../../src/log/eventlog.ts";
 import { personaRecords } from "../../src/policy/replay.ts";
 import { runShowcase } from "../../src/policy/showcase.ts";
 import { loadEnv } from "../../src/sim/run.ts";
+import type { Scenario } from "../../src/sim/types.ts";
 import { loadVenue } from "../../src/twin/build.ts";
 import { StubClaude } from "../helpers/stubs.ts";
 import { scenario } from "../helpers/sim.ts";
@@ -47,7 +48,9 @@ describe("Haiku crowd brain (stubbed provider)", () => {
   it("replays from its log to the identical final state with zero LLM calls", async () => {
     const log = new EventLog();
     const live = await runShowcase(env, sc(5), { backend: "crowd", livePersonas: 600, claude: brainStub(), log });
-    const replay = await runShowcase(env, sc(5), { backend: "replay", livePersonas: 600, records: personaRecords(log) });
+    const logged = (log.records().at(-1)!.payload as { scenario: Scenario }).scenario;
+    expect(logged).toEqual(sc(5));
+    const replay = await runShowcase(env, logged, { backend: "replay", livePersonas: 600, records: personaRecords(log) });
     expect(replay.llmCalls).toBe(0);
     expect(replay.hash).toBe(live.hash);
   }, 120_000);
