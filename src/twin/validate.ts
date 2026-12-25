@@ -76,9 +76,11 @@ export function validateTwin(twin: Twin | TwinSource, cellFt = 0.4 / 0.3048): Tw
     const step = 0.5;
     const [x0, y0, x1, y1] = bbox(f.spaces.flatMap((s) => s.polygon));
     const overlaps = new Map<string, number>();
+    const boxes = f.spaces.map((s) => ({ s, b: bbox(s.polygon) }));
     for (let y = y0 + step / 2; y < y1; y += step) {
+      const row = boxes.filter(({ b }) => y >= b[1] && y <= b[3]);
       for (let x = x0 + step / 2; x < x1; x += step) {
-        const hit = f.spaces.filter((s) => pointInPolygon(x, y, s.polygon)).map((s) => s.id);
+        const hit = row.filter(({ s, b }) => x >= b[0] - 1e-6 && x <= b[2] + 1e-6 && pointInPolygon(x, y, s.polygon)).map(({ s }) => s.id);
         if (hit.length > 1) { const k = hit.sort().join(" & "); overlaps.set(k, (overlaps.get(k) ?? 0) + 1); }
       }
     }

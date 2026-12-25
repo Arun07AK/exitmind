@@ -65,6 +65,7 @@ export function rasterizeFloor(floor: Floor, stairs: readonly Stair[], allFlight
   const link = new Int32Array(n * 4).fill(LINK_BLOCKED);
   const exitPortal = new Int32Array(n).fill(-1);
   const near = cellFt * 0.75;
+  const reach = floor.portals.map((p) => { const [bx0, by0, bx1, by1] = bbox([p.a, p.b]), r = near + 1e-6; return [bx0 - r, by0 - r, bx1 + r, by1 + r] as const; });
   for (let i = 0; i < n; i++) {
     if (!walkable[i]) continue;
     const cx = i % w, cy = Math.floor(i / w);
@@ -79,6 +80,8 @@ export function rasterizeFloor(floor: Floor, stairs: readonly Stair[], allFlight
       const same = space[i] === space[j];
       let found = same ? LINK_FREE : LINK_BLOCKED;
       floor.portals.forEach((p, pi) => {
+        const r = reach[pi]!;
+        if (mx < r[0] || mx > r[2] || my < r[1] || my > r[3]) return;
         const { t, dist, len } = segmentParam(mx, my, p.a, p.b);
         const slack = len > 0 ? (cellFt * 0.5) / len : 1;
         if (dist > near || t < -slack || t > 1 + slack) return;
