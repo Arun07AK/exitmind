@@ -40,7 +40,7 @@ function PlanView({ geo, report, mods, floor, layer }: { geo: Geometry; report: 
     if (!src) return;
     const vals = layer === "before" ? mb : layer === "after" ? ma ?? mb : mb && ma ? Float32Array.from(mb, (v, i) => (ma[i] ?? 0) - v) : null;
     if (!vals) return;
-    const max = Math.max(5, ...Array.from(vals, Math.abs));
+    const max = vals.reduce((m, v) => Math.max(m, Math.abs(v)), 5);
     const s = (src.cellFt / (x1 - x0)) * W;
     for (let i = 0; i < vals.length; i++) {
       const v = vals[i]!;
