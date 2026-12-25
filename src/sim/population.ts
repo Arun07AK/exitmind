@@ -49,6 +49,10 @@ function pickMix(rng: Rng, mix: Record<string, number>, names: readonly string[]
   return i;
 }
 
+function inOrder(mix: object, names: readonly string[]): Record<string, number> {
+  return Object.fromEntries(Object.entries(mix).sort(([a], [b]) => names.indexOf(a) - names.indexOf(b)));
+}
+
 function spaceWeight(m: Model, fi: number, si: number, occupancy: Scenario["occupancy"]): number {
   const s = m.spaceInfo[fi]![si]!;
   if (!s.occupiable || s.areaSqft <= 0) return 0;
@@ -91,19 +95,19 @@ function crowdPopulation(m: Model, sc: Scenario, rng: Rng): Person[] {
   keys.sort((a, b) => a.k - b.k || a.f - b.f || a.c - b.c);
   const n = Math.min(c.size, Math.floor(keys.length * 0.6));
   const chosen = keys.slice(0, n).sort((a, b) => a.f - b.f || a.c - b.c);
-  const roles = Object.keys(c.roles).length ? c.roles : { student: 1 };
-  const ages = Object.keys(c.ages).length ? c.ages : { young_adult: 1 };
+  const roles = inOrder(Object.keys(c.roles).length ? c.roles : { student: 1 }, ROLES);
+  const ages = inOrder(Object.keys(c.ages).length ? c.ages : { young_adult: 1 }, AGES);
   const mob = { slow: c.mobility?.slow ?? 0.02, crutches: c.mobility?.crutches ?? 0.005, wheelchair: c.mobility?.wheelchair ?? 0.005 };
   const mains = venue?.mainGates.length ? venue.mainGates : null, staffG = venue?.staffGates.length ? venue.staffGates : null;
   const people: Person[] = chosen.map(({ f, c: cell }) => {
-    const role = pickMix(rng, roles as Record<string, number>, ROLES);
+    const role = pickMix(rng, roles, ROLES);
     const rn = ROLES[role] as string;
     const staff = STAFF_ROLES.has(rn);
     const u = rng.next();
     const mobility = staff ? 0 : u < mob.wheelchair ? 3 : u < mob.wheelchair + mob.crutches ? 2 : u < mob.wheelchair + mob.crutches + mob.slow ? 1 : 0;
     const familiar = rng.bool(c.familiar?.[rn as "student"] ?? ROLE_FAMILIAR[rn] ?? 0.5);
     const entry = staff && staffG ? rng.pick(staffG) : mains ? rng.pick(mains) : null;
-    return { floor: f, cell, space: m.floors[f]!.space[cell]!, age: pickMix(rng, ages as Record<string, number>, AGES), role, mobility, familiar, group: -1, entry };
+    return { floor: f, cell, space: m.floors[f]!.space[cell]!, age: pickMix(rng, ages, AGES), role, mobility, familiar, group: -1, entry };
   });
   const gf = c.groupFraction ?? 0.45;
   let gid = 0;
