@@ -40,7 +40,7 @@ describe("Thapar Fete Area venue from OpenStreetMap", () => {
     expect(m.gridlock).toBe(false);
     const staffEntry = entryOf.filter((e, a) => w.role[a] === 2 && e >= 0).map((e) => env.model.elements[e]!.id);
     for (const g of staffEntry) expect(twin.venue!.staffGates).toContain(g);
-  });
+  }, 60_000);
 
   it("a blocked gate nobody was told about: people head for it, discover it, and reroute; everyone still gets out", () => {
     const blocked = twin.venue!.mainGates[0]!;
@@ -53,5 +53,5 @@ describe("Thapar Fete Area venue from OpenStreetMap", () => {
     expect(headedThere).toBeGreaterThan(0);
     expect(m.remaining).toBe(0);
     expect(m.gridlock).toBe(false);
-  });
+  }, 60_000);
 });

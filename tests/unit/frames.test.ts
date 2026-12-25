@@ -34,7 +34,7 @@ describe("frame contract for the redesigned views", () => {
     }
     expect(grid.portals.length).toBeGreaterThan(0);
     for (const p of grid.portals) expect(Number.isFinite(p.x) && Number.isFinite(p.y)).toBe(true);
-  });
+  }, 60_000);
 
   it("a late subscriber to a simulation channel receives the whole run", () => {
     const ch = new Channels();

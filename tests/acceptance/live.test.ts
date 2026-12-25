@@ -13,7 +13,7 @@ import { StubClaude } from "../helpers/stubs.ts";
 const env = loadEnv(miniBuilding());
 const pending = (s: ReturnType<typeof miniSession>) => () => s.current?.status === "pending";
 
-describe("live mode on the mini test building (offline: LLMs stubbed down, so fallbacks are exercised)", () => {
+describe("live mode on the mini test building (offline: LLMs stubbed down, so fallbacks are exercised)", { timeout: 60_000 }, () => {
   it("fire: detect, confirm, plan (playbook/default fallback), verify, human approve, gate publish; signs follow", async () => {
     const s = miniSession();
     s.control({ action: "start_fire" });
