@@ -1,4 +1,4 @@
-import { pointInPolygon } from "../shared/geom.ts";
+import { bbox, pointInPolygon } from "../shared/geom.ts";
 import type { Params } from "../shared/params.ts";
 import { M_PER_FT } from "../shared/units.ts";
 import { MinHeap } from "./fields.ts";
@@ -89,9 +89,11 @@ export class HazardState {
       const up = m.floors[fi]!, low = m.floors[fi - 1]!;
       for (const v of floor.voids) {
         const lowCells: number[] = [], ring: number[] = [];
-        for (let i = 0; i < low.n; i++) if (low.walkable[i] && pointInPolygon(low.cx[i]!, low.cy[i]!, v)) lowCells.push(i);
+        const [vx0, vy0, vx1, vy1] = bbox(v);
+        const outside = (x: number, y: number, r: number) => x < vx0 - r || x > vx1 + r || y < vy0 - r || y > vy1 + r;
+        for (let i = 0; i < low.n; i++) if (low.walkable[i] && !outside(low.cx[i]!, low.cy[i]!, 1e-6) && pointInPolygon(low.cx[i]!, low.cy[i]!, v)) lowCells.push(i);
         for (let i = 0; i < up.n; i++) {
-          if (!up.walkable[i]) continue;
+          if (!up.walkable[i] || outside(up.cx[i]!, up.cy[i]!, CELL_FT + 1e-6)) continue;
           for (let d = 0; d < 8 && ring[ring.length - 1] !== i; d++) {
             const dx = [1, 0, -1, 0, 1, -1, -1, 1][d]!, dy = [0, 1, 0, -1, 1, 1, -1, -1][d]!;
             const x = up.cx[i]! + dx * CELL_FT, y = up.cy[i]! + dy * CELL_FT;
