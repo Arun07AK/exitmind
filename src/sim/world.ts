@@ -119,6 +119,8 @@ export class World {
   readonly lastMissing: Int32Array;
   readonly decisionCount: Int32Array;
   readonly occ: Int32Array[];
+  readonly #near5: Uint8Array[];
+  readonly #near3: Uint8Array[];
   readonly rngs: { behaviour: Rng; decision: Rng; perception: Rng };
   readonly fields: Float32Array[];
   #fieldVersion = -1;
@@ -188,6 +190,7 @@ export class World {
     this.flightOf = I32(-1); this.stairPos = F32(); this.assisted = U8(); this.protectedAt = I32(-1); this.startedAt = I32(-1);
     this.lastMissing = I32(-100000); this.decisionCount = I32();
     this.occ = m.floors.map((f) => new Int32Array(f.n));
+    this.#near5 = m.floors.map((f) => new Uint8Array(f.n)); this.#near3 = m.floors.map((f) => new Uint8Array(f.n));
     this.#scratch = m.floors.map((f) => new Float32Array(f.n));
     const pr = Rng.stream(sc.seed, "persona-attrs");
     const median = this.p.get(`premove.medianSec.${sc.profile}`), sigma = this.p.get(`premove.sigma.${sc.profile}`);
@@ -200,7 +203,7 @@ export class World {
     people.forEach((q, a) => {
       this.floor[a] = q.floor; this.cell[a] = q.cell; this.age[a] = q.age; this.role[a] = q.role; this.mobility[a] = q.mobility;
       this.familiar[a] = q.familiar ? 1 : 0; this.group[a] = q.group;
-      this.occ[q.floor]![q.cell] = a + 1;
+      this.#occupy(q.floor, q.cell, a + 1);
       const base = pr.truncNormal(this.p.get("walk.freeSpeed.mean"), this.p.get("walk.freeSpeed.sd"), 0.6, 2.0);
       const mob = MOBILITY[q.mobility] as string;
       const mf = mob === "unimpaired" ? 1 : mob === "assisted_patient" ? this.p.get("assist.horizontalSpeed") / this.p.get("walk.freeSpeed.mean") : this.p.get(`mobility.speedFactor.${mob}`);
@@ -453,27 +456,29 @@ export class World {
     return null;
   }
 
+  #occupy(fi: number, c: number, v: number): void {
+    const { w, h } = this.m.floors[fi]!, occ = this.occ[fi]!, n5 = this.#near5[fi]!, n3 = this.#near3[fi]!;
+    const d = (v ? 1 : 0) - (occ[c] ? 1 : 0);
+    occ[c] = v;
+    if (!d) return;
+    const x = c % w, y = (c - x) / w;
+    const x0 = Math.max(0, x - 2), x1 = Math.min(w - 1, x + 2), y1 = Math.min(h - 1, y + 2);
+    for (let yy = Math.max(0, y - 2); yy <= y1; yy++) for (let i = yy * w + x0, end = yy * w + x1; i <= end; i++) n5[i] = n5[i]! + d;
+    const x2 = Math.max(0, x - 1), x3 = Math.min(w - 1, x + 1), y3 = Math.min(h - 1, y + 1);
+    for (let yy = Math.max(0, y - 1); yy <= y3; yy++) for (let i = yy * w + x2, end = yy * w + x3; i <= end; i++) n3[i] = n3[i]! + d;
+  }
+
   localDensity(fi: number, c: number): number {
-    const fm = this.m.floors[fi]!, occ = this.occ[fi]!;
-    const x = c % fm.w, y = (c - x) / fm.w;
-    let k = 0;
-    for (let dy = -2; dy <= 2; dy++) {
-      const yy = y + dy;
-      if (yy < 0 || yy >= fm.h) continue;
-      for (let dx = -2; dx <= 2; dx++) {
-        const xx = x + dx;
-        if (xx >= 0 && xx < fm.w && occ[yy * fm.w + xx]) k++;
-      }
-    }
-    const area = fm.winArea5[c]!;
-    return area > 0 ? k / area : 0;
+    const area = this.m.floors[fi]!.winArea5[c]!;
+    return area > 0 ? this.#near5[fi]![c]! / area : 0;
   }
 
   #personalSpaceOk(fi: number, j: number, self: number): boolean {
-    const fm = this.m.floors[fi]!, occ = this.occ[fi]!;
+    const fm = this.m.floors[fi]!, near = this.#near3[fi]!;
     const s = this.stress[self]!;
     const tol = this.p.get("density.calmTolerance") + (this.p.get("density.pushTolerance") - this.p.get("density.calmTolerance")) * s;
-    const from = this.cell[self]!;
+    const from = this.cell[self]!, own = this.occ[fi]![from] ? 1 : 0;
+    const fx = from % fm.w, fy = (from - fx) / fm.w;
     const jx = j % fm.w, jy = (j - jx) / fm.w;
     for (let qy = jy - 1; qy <= jy + 1; qy++) {
       if (qy < 0 || qy >= fm.h) continue;
@@ -481,15 +486,7 @@ export class World {
         if (qx < 0 || qx >= fm.w) continue;
         const q = qy * fm.w + qx;
         if (!fm.walkable[q]) continue;
-        let k = 1;
-        for (let y = qy - 1; y <= qy + 1; y++) {
-          if (y < 0 || y >= fm.h) continue;
-          for (let x = qx - 1; x <= qx + 1; x++) {
-            if (x < 0 || x >= fm.w) continue;
-            const i = y * fm.w + x;
-            if (occ[i] && i !== from) k++;
-          }
-        }
+        const k = 1 + near[q]! - (Math.abs(qx - fx) <= 1 && Math.abs(qy - fy) <= 1 ? own : 0);
         if (k > tol * fm.winArea3[q]! + 1e-6) return false;
       }
     }
@@ -636,7 +633,7 @@ export class World {
   #protect(a: number, how: "exit" | "shelter" | "refuge" | "compartment"): void {
     const fi = this.floor[a]!, c = this.cell[a]!;
     if (how === "exit" || how === "compartment") {
-      if (this.occ[fi]![c] === a + 1) this.occ[fi]![c] = 0;
+      if (this.occ[fi]![c] === a + 1) this.#occupy(fi, c, 0);
       this.state[a] = ST.PROTECTED;
     } else this.state[a] = how === "shelter" ? ST.SHELTERING : ST.REFUGE;
     if (this.protectedAt[a] < 0) {
@@ -790,7 +787,7 @@ export class World {
       const cue = Math.max(sm > 0.05 ? 1 : 0, this.hz.shaking ? 1 : 0, th ? 1 : 0, alarm ? 0.2 : 0);
       const fm = this.m.floors[fi]!, occ = this.occ[fi]!, x = c % fm.w, y = (c - x) / fm.w;
       let ns = 0, nk = 0;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (this.#near3[fi]![c]! > 1) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         const xx = x + dx, yy = y + dy;
         if (xx < 0 || yy < 0 || xx >= fm.w || yy >= fm.h) continue;
         const o = occ[yy * fm.w + xx]!;
@@ -893,7 +890,7 @@ export class World {
           this.metrics.crossings[pi]++;
           this.metrics.lastProgress = this.tick;
         }
-        occ[c] = 0; occ[best] = a + 1; this.cell[a] = best; c = best;
+        this.#occupy(fi, c, 0); this.#occupy(fi, best, a + 1); this.cell[a] = best; c = best;
         this.credit[a] = this.credit[a]! - CELL_M * STEP[bestDir]!;
         moved = true;
         if (this.#tryArrive(a, c)) break;
@@ -1015,7 +1012,7 @@ export class World {
       if (dd > bd) { bd = dd; best = j; }
     }
     if (best < 0) return;
-    occ[c0] = 0; occ[best] = a + 1; this.cell[a] = best;
+    this.#occupy(fi, c0, 0); this.#occupy(fi, best, a + 1); this.cell[a] = best;
   }
 
   #stepAside(a: number): void {
@@ -1038,7 +1035,7 @@ export class World {
       if (dd < bd) { bd = dd; best = j; }
     }
     if (best < 0) return;
-    occ[c0] = 0; occ[best] = a + 1; this.cell[a] = best;
+    this.#occupy(fi, c0, 0); this.#occupy(fi, best, a + 1); this.cell[a] = best;
   }
 
   #canEnter(k: number, fromFloor: boolean): boolean {
@@ -1055,7 +1052,7 @@ export class World {
 
   #enterFlight(a: number, k: number): void {
     const fi = this.floor[a]!;
-    if (this.occ[fi]![this.cell[a]!] === a + 1) this.occ[fi]![this.cell[a]!] = 0;
+    if (this.occ[fi]![this.cell[a]!] === a + 1) this.#occupy(fi, this.cell[a]!, 0);
     this.flightTokens[k] = this.flightTokens[k]! - 1;
     this.flightFloorTaken[k]++;
     this.flightQ[k]!.push(a);
@@ -1106,7 +1103,7 @@ export class World {
         for (const c of fl.landingCells) if (!occ[c]) { spot = c; break; }
         if (spot < 0) break;
         q.shift();
-        occ[spot] = a + 1;
+        this.#occupy(fl.to, spot, a + 1);
         this.floor[a] = fl.to; this.cell[a] = spot; this.flightOf[a] = -1; this.state[a] = ST.MOVING; this.credit[a] = 0;
         if (this.instrTarget[a]! >= 0 && this.m.elements[this.instrTarget[a]!]!.floor !== fl.to) { this.instrKind[a] = INSTR.NONE; this.instrTarget[a] = -1; }
         if (this.target[a]! >= 0) { this.targetCount[this.target[a]!] = this.targetCount[this.target[a]!]! - 1; this.target[a] = -1; }
