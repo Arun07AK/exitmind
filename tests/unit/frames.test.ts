@@ -25,7 +25,7 @@ describe("frame contract for the redesigned views", () => {
     grid.elements.forEach((e, k) => expect(last.exits[k], e.id).toBe(sum.exitUsage[e.id] ?? 0));
     for (const f of frames) {
       expect(f.target).toHaveLength(f.n);
-      for (const t of f.target) expect(t >= -1 && t < grid.elements.length).toBe(true);
+      expect(f.target.filter((t) => !(t >= -1 && t < grid.elements.length))).toEqual([]);
     }
     for (let i = 1; i < frames.length; i++) {
       const a = frames[i - 1]!, b = frames[i]!;

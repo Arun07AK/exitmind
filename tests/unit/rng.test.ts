@@ -41,12 +41,9 @@ describe("Rng (sfc32 seeded through splitmix32)", () => {
 
   it("produces uniform values in [0, 1)", () => {
     const r = new Rng(3);
-    let sum = 0;
-    for (let i = 0; i < 100_000; i++) {
-      const x = r.next();
-      expect(x >= 0 && x < 1).toBe(true);
-      sum += x;
-    }
+    const xs = Array.from({ length: 100_000 }, () => r.next());
+    expect(xs.filter((x) => !(x >= 0 && x < 1))).toEqual([]);
+    const sum = xs.reduce((a, b) => a + b, 0);
     expect(Math.abs(sum / 100_000 - 0.5)).toBeLessThan(0.005);
   });
 
@@ -66,10 +63,8 @@ describe("Rng (sfc32 seeded through splitmix32)", () => {
     const sd = Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / xs.length);
     expect(Math.abs(mean - 1.34)).toBeLessThan(0.005);
     expect(Math.abs(sd - 0.26)).toBeLessThan(0.005);
-    for (let i = 0; i < 10_000; i++) {
-      const t = r.truncNormal(1.34, 0.26, 1.0, 1.6);
-      expect(t >= 1.0 && t <= 1.6).toBe(true);
-    }
+    const ts = Array.from({ length: 10_000 }, () => r.truncNormal(1.34, 0.26, 1.0, 1.6));
+    expect(ts.filter((t) => !(t >= 1.0 && t <= 1.6))).toEqual([]);
     const logs = Array.from({ length: 20_001 }, () => r.lognormal(45, 0.6)).sort((a, b) => a - b);
     expect(Math.abs((logs[10_000] as number) - 45) / 45).toBeLessThan(0.03);
   });
