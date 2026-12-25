@@ -31,7 +31,15 @@ export async function run(ev: Evaluator, scenarios: Scenario[], edits: Edit[]): 
 /** Largest crowd (load factor, or crowd size) for which every scenario-run gets everyone out by the target with no gridlock. */
 export async function safeCapacity(ev: Evaluator, scenarios: Scenario[], edits: Edit[], o: { lo?: number; hi?: number; iters?: number } = {}): Promise<{ factor: number; people: number }> {
   const scale = (s: Scenario, k: number): Scenario => (s.crowd ? { ...s, crowd: { ...s.crowd, size: Math.max(1, Math.round(s.crowd.size * k)) } } : { ...s, loadFactor: Math.min(3, Math.max(0.1, s.loadFactor * k)) });
-  const ok = async (k: number) => { const rs = await run(ev, scenarios.map((s) => scale(s, k)), edits); return { safe: rs.every((r) => r.metrics.remainingAtTarget === 0 && !r.metrics.gridlock), people: rs.reduce((a, r) => a + people(r), 0) / rs.length }; };
+  const batch = Math.max(1, ev.size);
+  const ok = async (k: number) => {
+    const rs: EvalResult[] = [];
+    for (let i = 0; i < scenarios.length; i += batch) {
+      rs.push(...await run(ev, scenarios.slice(i, i + batch).map((s) => scale(s, k)), edits));
+      if (rs.some((r) => r.metrics.remainingAtTarget > 0 || r.metrics.gridlock)) return { safe: false, people: 0 };
+    }
+    return { safe: true, people: rs.reduce((a, r) => a + people(r), 0) / rs.length };
+  };
   let lo = o.lo ?? 0.25, hi = o.hi ?? (scenarios[0]!.crowd ? 4 : 3 / Math.max(...scenarios.map((s) => s.loadFactor)));
   let best = await ok(lo);
   if (!best.safe) return { factor: 0, people: 0 };
