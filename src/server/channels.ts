@@ -3,7 +3,7 @@ import type { ServerMsg } from "./contract.ts";
 
 export class Channels {
   readonly #subs = new Map<string, Set<WebSocket>>();
-  readonly #last = new Map<string, ServerMsg[]>();
+  readonly #last = new Map<string, string[]>();
   readonly #all = new Set<WebSocket>();
 
   attach(ws: WebSocket): void {
@@ -18,7 +18,7 @@ export class Channels {
     let s = this.#subs.get(channel);
     if (!s) this.#subs.set(channel, (s = new Set()));
     s.add(ws);
-    for (const m of this.#last.get(channel) ?? []) ws.send(JSON.stringify(m));
+    for (const m of this.#last.get(channel) ?? []) ws.send(m);
   }
 
   unsubscribe(ws: WebSocket, channel: string): void {
@@ -27,21 +27,21 @@ export class Channels {
 
   publish(channel: string, msg: ServerMsg, sticky = false): void {
     const data = JSON.stringify(msg);
-    if (channel.startsWith("sim:")) this.#remember(channel, msg);
-    else if (sticky) this.#last.set(channel, [msg]);
-    else if (msg.type === "frame" && msg.hazard) this.#last.set(channel, [msg]);
+    if (channel.startsWith("sim:")) this.#remember(channel, data);
+    else if (sticky) this.#last.set(channel, [data]);
+    else if (msg.type === "frame" && msg.hazard) this.#last.set(channel, [data]);
     for (const ws of this.#subs.get(channel) ?? []) if (ws.readyState === 1) ws.send(data);
   }
 
   /** Simulation runs keep their whole history so a late subscriber (or a second view) can replay the run from the start. */
-  #remember(channel: string, msg: ServerMsg): void {
+  #remember(channel: string, data: string): void {
     let h = this.#last.get(channel);
     if (!h) {
       this.#last.set(channel, (h = []));
       const sims = [...this.#last.keys()].filter((k) => k.startsWith("sim:"));
       for (const k of sims.slice(0, Math.max(0, sims.length - Channels.KEEP_RUNS))) this.#last.delete(k);
     }
-    h.push(msg);
+    h.push(data);
   }
 
   static readonly KEEP_RUNS = 12;
