@@ -70,7 +70,7 @@ export function subscribeChannel(channel: string): () => void {
   const n = subs.get(channel) ?? 0;
   subs.set(channel, n + 1);
   if (n === 0) {
-    delete runs[channel];
+    for (const c of Object.keys(runs)) if (c === channel || !subs.has(c)) delete runs[c];
     send({ type: "subscribe", channel });
   }
   return () => {
